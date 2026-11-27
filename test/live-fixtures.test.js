@@ -317,3 +317,19 @@ test("Alternate: live product pages with UVP popover and 30-day Bestpreis popove
   assert.equal(v.status, "real");
   assert.equal(v.source, "shop");
 });
+
+test('Amazon: live price boxes with an empty offscreen price and a labelled reference price', () => {
+  const read = (f, host) => {
+    const r = extract(load(f), host);
+    return [r.adapter, r.price, r.oldPrice, r.oldKind, r.shopLow30, r.currency,
+      evaluate({ price: r.price, oldPrice: r.oldPrice, oldKind: r.oldKind, shopLow30: r.shopLow30, history: [] }).status];
+  };
+  assert.deepEqual(read('amazon-de-rrp-live.html', 'www.amazon.de'), ['amazon', 34.99, 89.99, 'rrp', null, 'EUR', 'nodata']);
+  // "Statt" is Amazon's median selling price, not a 30-day lowest price and not an RRP.
+  assert.deepEqual(read('amazon-de-median-live.html', 'www.amazon.de'), ['amazon', 45.04, 52.99, 'previous', null, 'EUR', 'nodata']);
+  assert.deepEqual(read('amazon-de-plain-live.html', 'www.amazon.de'), ['amazon', 9.9, null, null, null, 'EUR', 'nodiscount']);
+  assert.deepEqual(read('amazon-it-lowest-live.html', 'www.amazon.it'), ['amazon', 24.99, 89.99, 'previous', 89.99, 'EUR', 'real']);
+  assert.deepEqual(read('amazon-fr-higher-live.html', 'www.amazon.fr'), ['amazon', 129, null, null, 128, 'EUR', 'higher']);
+  assert.deepEqual(read('amazon-pl-lowest-live.html', 'www.amazon.pl'), ['amazon', 119, 199, 'previous', 199, 'PLN', 'real']);
+  assert.match(extract(load('amazon-de-rrp-live.html'), 'www.amazon.de').name, /Echo Dot/);
+});

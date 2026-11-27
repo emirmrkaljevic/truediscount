@@ -446,6 +446,30 @@ function topachatRead(doc) {
 }
 
 
+// Amazon prints the reference price under the buy box with a label that says what it is:
+// a 30-day lowest price, a manufacturer RRP, or Amazon's own median ("Statt", "Mediaanprijs").
+// The screen-reader copy of the price to pay is often empty, so the digits shown on screen are read too.
+const AMAZON_RRP = /uvp|conseill|consigl|recomendado|advies|rek\.? ?pris|rekommenderat|katalogow|\brrp\b/i;
+const amazonPrice = el => el && (firstPrice(el.querySelector('.a-offscreen')?.textContent) ?? firstPrice(el.querySelector('[aria-hidden="true"]')?.textContent));
+
+function amazonRead(doc, host) {
+  const box = doc.querySelector('#corePriceDisplay_desktop_feature_div') || doc.querySelector('#corePrice_feature_div') || doc.querySelector('#apex_desktop');
+  if (!box) return null;
+  const price = amazonPrice(box.querySelector('.priceToPay, .apex-pricetopay-value')) ?? firstPrice(text(box, ['#apex-pricetopay-accessibility-label', '.a-price .a-offscreen']));
+  if (price == null) return null;
+  const basis = box.querySelector('.basisPrice');
+  const label = (box.querySelector('.apex-basisprice-offscreen-label')?.textContent || basis?.textContent || '').replace(/\s+/g, ' ');
+  const ref = amazonPrice(basis) ?? firstPrice(label.replace(/^[^\d]*?:/, ''));
+  const near = v => v != null && v >= price * 0.2 && v <= price * 20;
+  let oldPrice = null, oldKind = null, shopLow30 = null;
+  if (near(ref)) {
+    if (LOW_WORD.test(label)) shopLow30 = ref;
+    if (ref > price) { oldPrice = ref; oldKind = AMAZON_RRP.test(label) ? 'rrp' : 'previous'; }
+  }
+  const tld = host.match(/amazon\.([a-z.]+)$/)?.[1];
+  return { price, oldPrice, oldKind, shopLow30, currency: tld === 'pl' ? 'PLN' : tld === 'se' ? 'SEK' : 'EUR' };
+}
+
 function materielBox(doc) {
   return doc.querySelector('.product-actions-container') || doc.querySelector('.c-product__cart-zone');
 }
@@ -487,8 +511,9 @@ export function extract(doc, host) {
   const ldlc = adapter?.id === 'ldlc' ? ldlcRead(doc) : null;
   const topachat = adapter?.id === 'topachat' ? topachatRead(doc) : null;
   const materiel = adapter?.id === 'materiel' ? materielRead(doc) : null;
-  let price = materiel?.price ?? topachat?.price ?? ldlc?.price ?? komputronik?.price ?? unieuro?.price ?? morele?.price ?? aboutyou?.price ?? euronics?.price ?? notino?.price ?? base.price ?? null;
-  if (!notino && !euronics && !aboutyou && !morele && !unieuro && !komputronik && !ldlc && !topachat && !materiel && adapter?.price) price = firstPrice(text(doc, adapter.price)) ?? price;
+  const amazon = adapter?.id === 'amazon' ? amazonRead(doc, host) : null;
+  let price = amazon?.price ?? materiel?.price ?? topachat?.price ?? ldlc?.price ?? komputronik?.price ?? unieuro?.price ?? morele?.price ?? aboutyou?.price ?? euronics?.price ?? notino?.price ?? base.price ?? null;
+  if (!amazon && !notino && !euronics && !aboutyou && !morele && !unieuro && !komputronik && !ldlc && !topachat && !materiel && adapter?.price) price = firstPrice(text(doc, adapter.price)) ?? price;
   if (price == null) price = genericPrice(doc);
   if (price == null) return null;
   const sels = [...(adapter?.old || []), ...GENERIC_OLD];
@@ -528,12 +553,13 @@ export function extract(doc, host) {
   if (ldlc) { oldPrice = ldlc.oldPrice; oldKind = ldlc.oldKind; }
   if (topachat) { oldPrice = topachat.oldPrice; oldKind = topachat.oldKind; }
   if (materiel) { oldPrice = materiel.oldPrice; oldKind = materiel.oldKind; }
+  if (amazon) { oldPrice = amazon.oldPrice; oldKind = amazon.oldKind; }
   const name = (adapter?.name && text(doc, adapter.name)?.trim()) || base.name || null;
-  const shopLow30 = materiel ? materiel.shopLow30 : topachat ? topachat.shopLow30 : ldlc ? ldlc.shopLow30 : komputronik ? komputronik.shopLow30 : unieuro ? unieuro.shopLow30 : morele ? morele.shopLow30 : aboutyou ? aboutyou.shopLow30 : euronics ? euronics.shopLow30 : (notino?.shopLow30 ?? shopLowest30(doc, price) ?? (oldPrice && isLow30Label(oldHint) ? oldPrice : null));
+  const shopLow30 = amazon ? amazon.shopLow30 : materiel ? materiel.shopLow30 : topachat ? topachat.shopLow30 : ldlc ? ldlc.shopLow30 : komputronik ? komputronik.shopLow30 : unieuro ? unieuro.shopLow30 : morele ? morele.shopLow30 : aboutyou ? aboutyou.shopLow30 : euronics ? euronics.shopLow30 : (notino?.shopLow30 ?? shopLowest30(doc, price) ?? (oldPrice && isLow30Label(oldHint) ? oldPrice : null));
   return {
     adapter: adapter?.id || 'generic', name, price, oldPrice, oldKind, shopLow30,
     sku: materiel?.sku || topachat?.sku || ldlc?.sku || komputronik?.sku || unieuro?.sku || morele?.sku || aboutyou?.sku || notino?.sku || base.sku || null,
-    currency: materiel?.currency || topachat?.currency || ldlc?.currency || komputronik?.currency || unieuro?.currency || morele?.currency || aboutyou?.currency || notino?.currency || base.currency || 'EUR',
+    currency: amazon?.currency || materiel?.currency || topachat?.currency || ldlc?.currency || komputronik?.currency || unieuro?.currency || morele?.currency || aboutyou?.currency || notino?.currency || base.currency || 'EUR',
   };
 }
 
