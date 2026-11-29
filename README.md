@@ -64,7 +64,6 @@ Prices are stored only in your browser. You can clear everything from the popup,
 - [Privacy](PRIVACY.md): what is stored, where, and for how long
 - [Changelog](CHANGELOG.md): what changed in each release
 - [Website](https://emirmrkaljevic.github.io/truediscount/): live demo and the guides as web pages (source in `site/`)
-- [How I built it](https://dev.to/emirmrkaljevic/catching-fake-black-friday-discounts-with-a-400-line-browser-extension-and-the-eus-30-day-rule-541e): a write-up on DEV
 
 ## License
 
